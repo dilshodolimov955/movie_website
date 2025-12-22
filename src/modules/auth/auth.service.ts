@@ -222,4 +222,75 @@ export class AuthService {
     });
     return user;
   }
+
+  async resendOtp(email: string) {
+    try {
+      // Find user by email
+      const user = await this.prisma.user.findUnique({
+        where: { email },
+      });
+
+      if (!user) {
+        throw new BadRequestException('Bu email orqali ro\'yxatdan o\'tilmagan');
+      }
+
+      if (user.isVerified) {
+        throw new BadRequestException('Bu email allaqachon tasdiqlangan');
+      }
+
+      // Check if user has recent OTP requests (to prevent spam)
+      const recentOtp = await this.prisma.otp.findFirst({
+        where: {
+          userId: user.id,
+          createdAt: {
+            gt: new Date(Date.now() - 2 * 60 * 1000), // 2 minutes ago
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      if (recentOtp) {
+        throw new BadRequestException('Iltimos, 2 daqiqadan keyin yana urinib ko\'ring');
+      }
+
+      // Generate new OTP
+      const newOtp = this.generateOtp();
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+      // Delete old OTPs
+      await this.prisma.otp.deleteMany({
+        where: {
+          userId: user.id,
+          isUsed: false,
+        },
+      });
+
+      // Create new OTP
+      await this.prisma.otp.create({
+        data: {
+          userId: user.id,
+          code: newOtp,
+          expiresAt,
+        },
+      });
+
+      // Send OTP to email
+      const emailSent = await this.mailerService.sendOtpEmail(user.email, newOtp);
+
+      return {
+        success: true,
+        message: 'OTP kodi qayta email orqali yuborildi',
+        data: {
+          email: user.email,
+          email_sent: emailSent,
+        },
+      };
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        throw error;
+      }
+      console.error('Resend OTP error:', error);
+      throw new BadRequestException('OTP qayta yuborishda xato yuz berdi. Iltimos qayta urinib ko\'ring');
+    }
+  }
 }

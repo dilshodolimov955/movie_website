@@ -87,6 +87,29 @@ export class AuthController {
     return this.authService.login(dto);
   }
 
+  @Post('resend-otp')
+  @ApiOperation({
+    summary: 'OTP kodini qayta yuborish',
+    description: 'Foydalanuvchi emailga yangi OTP kodi yuborishni so\'rashi mumkin',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'OTP kodi qayta yuborildi',
+    schema: {
+      example: {
+        success: true,
+        message: 'OTP kodi email orqali qayta yuborildi',
+        data: {
+          email: 'user@example.com',
+          email_sent: true,
+        },
+      },
+    },
+  })
+  async resendOtp(@Body() dto: { email: string }) {
+    return this.authService.resendOtp(dto.email);
+  }
+
   @Post('logout')
   @ApiOperation({
     summary: 'User logout',

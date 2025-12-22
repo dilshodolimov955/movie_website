@@ -21,7 +21,7 @@ export class ReviewsService {
 
     return {
       success: true,
-      message: 'Sharh muvaffaqiyatli qo\'shildi',
+      message: 'Sharh muvaffaqiyatli qoshildi',
       data: {
         id: review.id,
         user: {
@@ -46,7 +46,7 @@ export class ReviewsService {
     }
 
     if (review.userId !== userId) {
-      throw new Error('Siz faqat o\'z sharhingizni o\'chira olasiz');
+      throw new Error('Siz faqat oz sharhingizni ochira olasiz');
     }
 
     await this.prisma.review.delete({
@@ -55,7 +55,7 @@ export class ReviewsService {
 
     return {
       success: true,
-      message: 'Sharh muvaffaqiyatli o\'chirildi',
+      message: 'Sharh muvaffaqiyatli ochirildi',
     };
   }
 

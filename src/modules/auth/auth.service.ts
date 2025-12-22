@@ -1,6 +1,7 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailerService } from '../../common/mailer/mailer.service';
 import { RegisterDto } from './dto/register.dto';
@@ -20,57 +21,89 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto) {
-    // Check if user already exists
-    const existingUser = await this.prisma.user.findUnique({
-      where: { email: dto.email },
-    });
-
-    if (existingUser) {
-      throw new BadRequestException('Bu email allaqachon ro\'yxatdan o\'tgan');
-    }
-
-    const hashedPassword = await bcrypt.hash(dto.password, 10);
-
-    // Create unverified user
-    const user = await this.prisma.user.create({
-      data: {
-        username: dto.username,
-        email: dto.email,
-        passwordHash: hashedPassword,
-        isVerified: false,
-        profile: {
-          create: {},
+    try {
+      // Check if user already exists
+      const existingUser = await this.prisma.user.findFirst({
+        where: {
+          OR: [
+            { email: dto.email },
+            { username: dto.username },
+          ],
         },
-      },
-      include: {
-        profile: true,
-      },
-    });
+      });
 
-    // Generate and send OTP
-    const otp = this.generateOtp();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+      if (existingUser) {
+        if (existingUser.email === dto.email) {
+          throw new ConflictException('Bu email allaqachon ro\'yxatdan o\'tgan');
+        } else {
+          throw new ConflictException('Bu foydalanuvchi nomi allaqachon olingan');
+        }
+      }
 
-    await this.prisma.otp.create({
-      data: {
-        userId: user.id,
-        code: otp,
-        expiresAt,
-      },
-    });
+      const hashedPassword = await bcrypt.hash(dto.password, 10);
 
-    // Send OTP to email
-    const emailSent = await this.mailerService.sendOtpEmail(user.email, otp);
+      // Create unverified user
+      const user = await this.prisma.user.create({
+        data: {
+          username: dto.username,
+          email: dto.email,
+          passwordHash: hashedPassword,
+          isVerified: false,
+          profile: {
+            create: {},
+          },
+        },
+        include: {
+          profile: true,
+        },
+      });
 
-    return {
-      success: true,
-      message: 'OTP kodi email orqali yuborildi. Iltimos, 10 daqiqa ichida tasdiqlang',
-      data: {
-        user_id: user.id,
-        email: user.email,
-        email_sent: emailSent,
-      },
-    };
+      // Generate and send OTP
+      const otp = this.generateOtp();
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+      await this.prisma.otp.create({
+        data: {
+          userId: user.id,
+          code: otp,
+          expiresAt,
+        },
+      });
+
+      // Send OTP to email
+      const emailSent = await this.mailerService.sendOtpEmail(user.email, otp);
+
+      return {
+        success: true,
+        message: 'OTP kodi email orqali yuborildi. Iltimos, 10 daqiqa ichida tasdiqlang',
+        data: {
+          user_id: user.id,
+          email: user.email,
+          email_sent: emailSent,
+        },
+      };
+    } catch (error) {
+      // Handle Prisma unique constraint errors
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002') {
+          const target = error.meta?.target as string[];
+          if (target && target.includes('email')) {
+            throw new ConflictException('Bu email allaqachon ro\'yxatdan o\'tgan');
+          } else if (target && target.includes('username')) {
+            throw new ConflictException('Bu foydalanuvchi nomi allaqachon olingan');
+          }
+          throw new ConflictException('Bu ma\'lumot allaqachon mavjud');
+        }
+      }
+      // Re-throw known exceptions (ConflictException, BadRequestException, etc.)
+      if (error instanceof (ConflictException as any).constructor || 
+          error instanceof BadRequestException) {
+        throw error;
+      }
+      // Log and throw generic error
+      console.error('Register error:', error);
+      throw new BadRequestException('Ro\'yxatdan o\'tishda xato yuz berdi. Iltimos qayta urinib ko\'ring');
+    }
   }
 
   async verifyOtp(dto: VerifyOtpDto) {

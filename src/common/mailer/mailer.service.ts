@@ -8,8 +8,6 @@ export class MailerService {
 
   constructor() {
     this.isProduction = process.env.NODE_ENV === 'production';
-    
-    // Gmail credentials mavjud bo'lsa, ularni ishlatamiz
     if (this.isProduction && process.env.SMTP_USER && process.env.SMTP_PASS) {
       this.transporter = nodemailer.createTransport({
         host: process.env.SMTP_HOST || 'smtp.gmail.com',
@@ -21,14 +19,14 @@ export class MailerService {
         },
       });
     } else {
-      // Development uchun test email transporter ishlatamiz (Ethereal Email)
+    
       this.createTestTransporter();
     }
   }
 
   private async createTestTransporter() {
     try {
-      // Ethereal email account yaratamiz (free test email service)
+      
       const testAccount = await nodemailer.createTestAccount();
       this.transporter = nodemailer.createTransport({
         host: testAccount.smtp.host,
